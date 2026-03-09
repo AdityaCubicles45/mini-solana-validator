@@ -111,12 +111,14 @@ export const handleTokenInstruction = (ix: TransactionInstruction, tx: Transacti
         case 3: // Transfer
         case 12: { // TransferChecked
             let amount: bigint;
+            let decimals: number | undefined;
             if (discriminator === 3) {
                 if (data.length !== 9) throw new Error("TokenProgram: invalid Transfer data");
                 amount = data.readBigUInt64LE(1);
             } else {
                 if (data.length !== 10) throw new Error("TokenProgram: invalid TransferChecked data");
                 amount = data.readBigUInt64LE(1);
+                decimals = data[9];
             }
 
             const sourceMeta = ix.keys[0];
@@ -129,6 +131,17 @@ export const handleTokenInstruction = (ix: TransactionInstruction, tx: Transacti
             const destAccount = state.getAccount(destMeta.pubkey.toBase58());
 
             if (!sourceAccount || !destAccount) throw new Error("TokenProgram: invalid accounts");
+
+            if (discriminator === 12) {
+                const mintMeta = ix.keys[1];
+                const mintAccount = state.getAccount(mintMeta.pubkey.toBase58());
+                if (!mintAccount) throw new Error("TokenProgram: mint not found");
+                const mintBuffer = Buffer.from(mintAccount.data[0], "base64");
+                const mintDecimals = mintBuffer[44];
+                if (mintDecimals !== decimals) {
+                    throw new Error("TokenProgram: decimals mismatch");
+                }
+            }
 
             let sourceBuffer = Buffer.from(sourceAccount.data[0], "base64");
             let destBuffer = Buffer.from(destAccount.data[0], "base64");
